@@ -32,8 +32,8 @@ export default class Board extends React.Component {
     this.drake = Dragula(containers, {
       revertOnSpill: true,
     });
-    this.drake.on('drop', (element, target) => {
-      this.handleDrop(element, target);
+    this.drake.on('drop', (element, target, source, sibling) => {
+      this.handleDrop(element, target, sibling);
     });
   }
 
@@ -43,7 +43,7 @@ export default class Board extends React.Component {
     }
   }
 
-  handleDrop(element, target) {
+  handleDrop(element, target, sibling) {
     if (!element || !target) {
       return;
     }
@@ -62,46 +62,41 @@ export default class Board extends React.Component {
     const clientId = element.dataset
       ? element.dataset.id
       : element.getAttribute('data-id');
-    const allClients = [
-      ...this.state.clients.backlog,
-      ...this.state.clients.inProgress,
-      ...this.state.clients.complete,
-    ];
-    const updatedClients = allClients.map(client => (
-      client.id === clientId ? { ...client, status } : client
-    ));
 
     const clientsByLane = {
-      backlog: [],
-      inProgress: [],
-      complete: [],
+      backlog: [...this.state.clients.backlog],
+      inProgress: [...this.state.clients.inProgress],
+      complete: [...this.state.clients.complete],
     };
 
-    [
-      ['backlog', 'backlog'],
-      ['inProgress', 'in-progress'],
-      ['complete', 'complete'],
-    ].forEach(([lane, laneStatusName]) => {
-      const laneElement = this.swimlanes[lane].current;
-      const ids = laneElement && laneElement.querySelectorAll
-        ? Array.from(laneElement.querySelectorAll('[data-id]')).map(card => card.dataset.id)
-        : [];
-      const orderedClients = ids
-        .map(id => updatedClients.find(client => client.id === id))
-        .filter(client => client);
-
-      ids.forEach(id => {
-        const client = orderedClients.find(item => item.id === id);
-        if (client) {
-          client.status = laneStatusName;
-        }
-      });
-
-      const remainingClients = updatedClients.filter(client =>
-        !ids.includes(client.id) && client.status === laneStatusName
-      );
-      clientsByLane[lane] = [...orderedClients, ...remainingClients];
+    let movedClient;
+    Object.keys(clientsByLane).forEach(lane => {
+      const index = clientsByLane[lane].findIndex(client => client.id === clientId);
+      if (index !== -1) {
+        [movedClient] = clientsByLane[lane].splice(index, 1);
+      }
     });
+
+    if (!movedClient) {
+      return;
+    }
+
+    const lane = laneStatus[0];
+    movedClient = { ...movedClient, status };
+
+    const siblingId = sibling && sibling.dataset
+      ? sibling.dataset.id
+      : sibling && sibling.getAttribute('data-id');
+    const siblingIndex = siblingId
+      ? clientsByLane[lane].findIndex(client => client.id === siblingId)
+      : -1;
+
+    this.drake.cancel(true);
+    if (siblingIndex === -1) {
+      clientsByLane[lane].push(movedClient);
+    } else {
+      clientsByLane[lane].splice(siblingIndex, 0, movedClient);
+    }
 
     this.setState({ clients: clientsByLane });
   }
