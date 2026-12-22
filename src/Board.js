@@ -21,6 +21,91 @@ export default class Board extends React.Component {
       complete: React.createRef(),
     }
   }
+
+  componentDidMount() {
+    const containers = [
+      this.swimlanes.backlog.current,
+      this.swimlanes.inProgress.current,
+      this.swimlanes.complete.current,
+    ].filter(container => container);
+
+    this.drake = Dragula(containers, {
+      revertOnSpill: true,
+    });
+    this.drake.on('drop', (element, target) => {
+      this.handleDrop(element, target);
+    });
+  }
+
+  componentWillUnmount() {
+    if (this.drake) {
+      this.drake.destroy();
+    }
+  }
+
+  handleDrop(element, target) {
+    if (!element || !target) {
+      return;
+    }
+
+    const laneStatus = [
+      ['backlog', 'backlog'],
+      ['inProgress', 'in-progress'],
+      ['complete', 'complete'],
+    ].find(([lane]) => this.swimlanes[lane].current === target);
+
+    if (!laneStatus) {
+      return;
+    }
+
+    const [, status] = laneStatus;
+    const clientId = element.dataset
+      ? element.dataset.id
+      : element.getAttribute('data-id');
+    const allClients = [
+      ...this.state.clients.backlog,
+      ...this.state.clients.inProgress,
+      ...this.state.clients.complete,
+    ];
+    const updatedClients = allClients.map(client => (
+      client.id === clientId ? { ...client, status } : client
+    ));
+
+    const clientsByLane = {
+      backlog: [],
+      inProgress: [],
+      complete: [],
+    };
+
+    [
+      ['backlog', 'backlog'],
+      ['inProgress', 'in-progress'],
+      ['complete', 'complete'],
+    ].forEach(([lane, laneStatusName]) => {
+      const laneElement = this.swimlanes[lane].current;
+      const ids = laneElement && laneElement.querySelectorAll
+        ? Array.from(laneElement.querySelectorAll('[data-id]')).map(card => card.dataset.id)
+        : [];
+      const orderedClients = ids
+        .map(id => updatedClients.find(client => client.id === id))
+        .filter(client => client);
+
+      ids.forEach(id => {
+        const client = orderedClients.find(item => item.id === id);
+        if (client) {
+          client.status = laneStatusName;
+        }
+      });
+
+      const remainingClients = updatedClients.filter(client =>
+        !ids.includes(client.id) && client.status === laneStatusName
+      );
+      clientsByLane[lane] = [...orderedClients, ...remainingClients];
+    });
+
+    this.setState({ clients: clientsByLane });
+  }
+
   getClients() {
     return [
       ['1','Stark, White and Abbott','Cloned Optimal Architecture', 'backlog'],
